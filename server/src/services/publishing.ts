@@ -365,16 +365,11 @@ export async function publishPost(userId: string, postId: string, integrationId:
     .where(and(
       eq(posts.id, postId),
       eq(posts.userId, userId),
-      expectedUpdatedAt ? eq(posts.updatedAt, expectedUpdatedAt) : undefined,
     ))
     .limit(1);
-  if (!post) {
-    if (expectedUpdatedAt) {
-      const [current] = await db.select({ id: posts.id }).from(posts).where(and(eq(posts.id, postId), eq(posts.userId, userId))).limit(1);
-      if (current) throw new ExpectedPostVersionError();
-    }
-    throw new Error("Post not found");
-  }
+  if (!post) throw new Error("Post not found");
+  // Compare in JS: the updated_at trigger stores microseconds, clients only ever see milliseconds.
+  if (expectedUpdatedAt && post.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw new ExpectedPostVersionError();
   let revision = await currentPostRevision(userId, postId);
   if (expectedUpdatedAt && !revision) throw new SavedRevisionRequiredError();
   const mode = publishOptions.mode === "publish" ? "publish" : "draft";
