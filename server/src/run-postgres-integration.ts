@@ -216,6 +216,24 @@ try {
   assert.equal(restored.post.title, "Revision one", "restore did not recover the selected snapshot");
   await assert.rejects(() => listPostRevisions(otherUserId, revisionPostId), /not found/i, "cross-user revision history leaked");
 
+  const { ExpectedPostVersionError, SeoMetadataNotReadyError, publishPost } = await import("./services/publishing.js");
+  const precisePostId = randomUUID();
+  await sql`
+    INSERT INTO posts (id, user_id, site_id, title, content, status, source_type, model_id, updated_at)
+    VALUES (${precisePostId}, ${userId}, ${siteId}, 'Precise', '# Precise', 'draft', 'raw_text', 'integration/model', '2026-01-01T00:00:00.123456Z')
+  `;
+  // The post has no SEO metadata, so reaching that check proves the version check passed.
+  await assert.rejects(
+    () => publishPost(userId, precisePostId, randomUUID(), { mode: "draft", expectedUpdatedAt: new Date("2026-01-01T00:00:00.123Z") }),
+    SeoMetadataNotReadyError,
+    "publish rejected a current version stored with microsecond precision",
+  );
+  await assert.rejects(
+    () => publishPost(userId, precisePostId, randomUUID(), { mode: "draft", expectedUpdatedAt: new Date("2026-01-01T00:00:00.122Z") }),
+    ExpectedPostVersionError,
+    "publish accepted a stale version",
+  );
+
   const {
     createMcpAccessToken,
     listMcpAccessTokens,
